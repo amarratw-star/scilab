@@ -1,6 +1,6 @@
 clear  // efface toutes les variables assignées
 close(winsid())  // ferme toutes les fenêtres graphiques
-exec('tp2.sci')
+exec('AMARRAT.sci')
 
 couleurs = ['*r','*b','*g','*m','*k'];
 
