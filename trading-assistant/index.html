@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistant de trading</title>
+<meta name="claude:search" content="Un assistant de trading en étapes qui verrouille chaque trade derrière une checklist : session américaine, tendance, order block, stop sous l'order block et objectif à 2R. On valide chaque étape d'un clic pour débloquer la suivante, puis on note le résultat. Garde-fous intégrés : deux trades maximum par jour, journée bloquée après deux stop loss. Fond bleu nuit, schéma de position façon TradingView.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--panel:#121d45;--line:#26346b;--ink:#eef1fb;--mute:#a9b3d6;--blue:#3b4fd8;--win:#4fc1c6;--hi:#f7e463;--loss:#e8452c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,46px);font-weight:800}
+h2{font-size:22px;font-weight:800}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+.top p{margin:6px 0 0;color:var(--mute)}
+.stats{display:flex;flex-wrap:wrap;gap:12px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;min-width:120px}
+.stat b{display:block;font:800 26px/1.1 "Red Hat Display",sans-serif}
+.stat span{color:var(--mute);font-size:14px}
+.dots{display:flex;gap:6px;margin-top:6px}
+.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);display:block}
+.dots i.on{background:var(--loss);border-color:var(--loss)}
+.dots i.tr{background:var(--hi);border-color:var(--hi)}
+.open{color:var(--win)}.closed{color:var(--loss)}
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.step.cur{border-color:var(--hi);box-shadow:0 0 0 1px var(--hi)}
+.step.done{border-color:var(--win)}
+.step.lock{opacity:.45}
+.sh{display:flex;gap:12px;align-items:center}
+.num{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:800 16px "Red Hat Display",sans-serif;background:var(--line)}
+.cur .num{background:var(--hi);color:#0b1433}
+.done .num{background:var(--win);color:#0b1433}
+.sh h3{font-size:18px;flex:1}
+.sh small{color:var(--mute);font-size:14px}
+.body{margin-top:14px;display:grid;gap:12px}
+.step:not(.cur) .body{display:none}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+label.ck{display:flex;gap:10px;align-items:flex-start;cursor:pointer;min-height:44px;padding:10px 12px;border-radius:10px;background:#0e1838;border:1px solid var(--line)}
+label.ck input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--hi);flex:none}
+.fld{display:grid;gap:4px;flex:1 1 130px}
+.fld span{font-size:14px;color:var(--mute)}
+input[type=number],input[type=text]{font:16px "Red Hat Text",sans-serif;color:var(--ink);background:#0e1838;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+button{font:700 16px "Red Hat Text",sans-serif;min-height:44px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:#1a2758;color:var(--ink);cursor:pointer}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.go{background:var(--hi);color:#0b1433;border-color:var(--hi)}
+button.sel{background:var(--blue);border-color:var(--blue)}
+button.win{background:var(--win);color:#0b1433;border-color:var(--win)}
+button.loss{background:var(--loss);border-color:var(--loss)}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.msg{font-size:15px;color:var(--mute);margin:0}
+.msg.bad{color:#ff8a73}
+.msg.ok{color:var(--win)}
+aside{display:grid;gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+svg{display:block;width:100%;height:auto}
+.lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.lv div{border-radius:10px;padding:8px 10px;background:#0e1838}
+.lv span{font-size:13px;color:var(--mute);display:block}
+.lv b{font:800 18px "Red Hat Display",sans-serif}
+.gate{text-align:center;padding:28px 18px;border-radius:14px;border:2px solid var(--loss);background:#2a1430}
+.gate h2{font-size:30px;margin-bottom:8px}
+.gate.okd{border-color:var(--win);background:#0f2b3a}
+ul.j{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ul.j li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#0e1838}
+.tag{font-weight:700}
+.tag.TP{color:var(--win)}.tag.SL{color:var(--loss)}.tag.BE{color:var(--mute)}.tag.OPEN{color:var(--hi)}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.tgl{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--mute)}
+.tgl input{width:20px;height:20px;accent-color:var(--hi)}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap top">
+  <div>
+   <h1>Assistant de trading</h1>
+   <p>Une étape à la fois. Le bouton « Prendre le trade » ne s'allume que si tout est validé.</p>
+  </div>
+  <div class="stats">
+   <div class="stat"><span>Session US</span><b id="sess">…</b><span id="clock"></span></div>
+   <div class="stat"><span>Trades du jour</span><div class="dots" id="tdots"></div><span id="tcount"></span></div>
+   <div class="stat"><span>Stop loss</span><div class="dots" id="sdots"></div><span id="scount"></span></div>
+   <div class="stat"><span>Résultat du jour</span><b id="rday">0 R</b></div>
+  </div>
+ </div>
+</header>
+
+<div class="band"><div class="wrap">
+<main>
+ <section>
+  <div id="gate"></div>
+  <ol class="steps" id="steps">
+   <li class="step" data-s="0">
+    <div class="sh"><div class="num">1</div><h3>Session américaine</h3><small id="s0sum"></small></div>
+    <div class="body">
+     <p class="msg">Ouverture de New York : 9h30 – 16h00 (heure de New York), soit 15h30 – 22h00 à Paris, du lundi au vendredi.</p>
+     <p class="msg" id="s0msg"></p>
+     <label class="tgl"><input type="checkbox" id="replay"> Mode replay / backtest (la bougie rejouée doit être dans la session US)</label>
+     <label class="ck" id="replayck" hidden><input type="checkbox" id="c0r"> La bougie que je rejoue est bien entre 9h30 et 16h00 heure de New York</label>
+     <div class="row"><button class="go" id="v0">Valider la session</button></div>
+    </div>
+   </li>
+   <li class="step" data-s="1">
+    <div class="sh"><div class="num">2</div><h3>Tendance</h3><small id="s1sum"></small></div>
+    <div class="body">
+     <div class="row"><button id="dLong">Haussière → achat</button><button id="dShort">Baissière → vente</button></div>
+     <label class="ck"><input type="checkbox" id="c1a"> La structure est claire : sommets et creux de plus en plus hauts (ou bas) sur mon unité de temps de tendance</label>
+     <label class="ck"><input type="checkbox" id="c1b"> La dernière cassure de structure (BOS) va dans le sens de mon trade</label>
+     <p class="msg" id="s1msg"></p>
+     <div class="row"><button class="go" id="v1">Valider la tendance</button></div>
+    </div>
+   </li>
+   <li class="step" data-s="2">
+    <div class="sh"><div class="num">3</div><h3>Order block</h3><small id="s2sum"></small></div>
+    <div class="body">
+     <div class="row">
+      <label class="fld"><span>Actif</span><input type="text" id="sym" value="XAUUSD"></label>
+      <label class="fld"><span>Haut de l'OB</span><input type="number" step="any" id="obH" inputmode="decimal"></label>
+      <label class="fld"><span>Bas de l'OB</span><input type="number" step="any" id="obL" inputmode="decimal"></label>
+     </div>
+     <label class="ck"><input type="checkbox" id="c2a"> <span id="c2atxt">L'order block est dans le sens de la tendance</span></label>
+     <label class="ck"><input type="checkbox" id="c2b"> Le prix revient maintenant dans la zone de l'OB (je n'entre pas en plein milieu de nulle part)</label>
+     <p class="msg" id="s2msg"></p>
+     <div class="row"><button class="go" id="v2">Valider l'order block</button></div>
+    </div>
+   </li>
+   <li class="step" data-s="3">
+    <div class="sh"><div class="num">4</div><h3>Stop sous l'OB, objectif 2R</h3><small id="s3sum"></small></div>
+    <div class="body">
+     <div class="row">
+      <label class="fld"><span>Prix d'entrée</span><input type="number" step="any" id="entry" inputmode="decimal"></label>
+      <label class="fld"><span>Marge sous / au-dessus de l'OB</span><input type="number" step="any" id="buf" value="0" inputmode="decimal"></label>
+     </div>
+     <p class="msg">Le stop se place automatiquement de l'autre côté de l'order block, l'objectif à 2 fois le risque.</p>
+     <p class="msg" id="s3msg"></p>
+     <div class="row"><button class="go" id="v3">Valider le plan</button></div>
+    </div>
+   </li>
+   <li class="step" data-s="4">
+    <div class="sh"><div class="num">5</div><h3>Prendre le trade</h3><small id="s4sum"></small></div>
+    <div class="body">
+     <label class="ck"><input type="checkbox" id="c4a"> J'ai posé le stop et l'objectif dans ma plateforme avant d'entrer</label>
+     <label class="ck"><input type="checkbox" id="c4b"> Je ne déplacerai pas mon stop pour éviter une perte</label>
+     <p class="msg" id="s4msg"></p>
+     <div class="row"><button class="go" id="take">Prendre le trade</button></div>
+    </div>
+   </li>
+  </ol>
+  <div class="row" style="margin-top:14px"><button id="reset">Recommencer la checklist</button></div>
+ </section>
+
+ <aside>
+  <div class="card">
+   <h2 id="ptitle">Plan du trade</h2>
+   <svg id="chart" viewBox="0 0 400 260" role="img" aria-label="Schéma de la position"></svg>
+   <div class="lv">
+    <div><span>Stop loss</span><b id="lSL">–</b></div>
+    <div><span>Entrée</span><b id="lE">–</b></div>
+    <div><span>Objectif 2R</span><b id="lTP">–</b></div>
+   </div>
+  </div>
+  <div class="card" id="openCard" hidden>
+   <h2>Trade en cours</h2>
+   <p class="msg" id="openTxt"></p>
+   <div class="row" style="margin-top:12px">
+    <button class="win" id="rTP">Objectif touché +2R</button>
+    <button class="loss" id="rSL">Stop touché −1R</button>
+    <button id="rBE">Sortie à 0</button>
+   </div>
+  </div>
+  <div class="card">
+   <h2>Journal du jour</h2>
+   <ul class="j" id="journal" style="margin-top:12px"></ul>
+   <div class="row" style="margin-top:12px"><button id="undo">Annuler le dernier résultat</button></div>
+   <p class="note" id="store"></p>
+  </div>
+ </aside>
+</main>
+</div></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const MAXT=2,MAXSL=2;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let day={date:today(),trades:[]};
+let st={step:0,dir:null,replay:false};
+let db=null,uid=null;
+const LS='ta-day-'+day.date;
+
+function nyNow(){
+  const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
+  const g=t=>p.find(x=>x.type===t)?.value;
+  const h=+g('hour')%24,m=+g('minute'),wd=g('weekday');
+  const mins=h*60+m;
+  return {h,m,open:!['Sat','Sun'].includes(wd)&&mins>=570&&mins<960,txt:String(h).padStart(2,'0')+'h'+String(m).padStart(2,'0')+' à New York'};
+}
+const losses=()=>day.trades.filter(t=>t.res==='SL').length;
+const openTrade=()=>day.trades.find(t=>t.res==='OPEN');
+const counted=()=>day.trades.filter(t=>!t.replay);
+const locked=()=>{
+  const c=counted();
+  if(c.filter(t=>t.res==='SL').length>=MAXSL)return 'sl';
+  if(c.length>=MAXT&&!openTrade())return 'max';
+  return null;
+};
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
+const fmt=n=>n==null?'–':(+n.toFixed(5)).toString().replace('.',',');
+
+function plan(){
+  const H=num($('obH').value),L=num($('obL').value),E=num($('entry').value),B=num($('buf').value)||0;
+  if(H==null||L==null||E==null||!st.dir)return null;
+  const hi=Math.max(H,L),lo=Math.min(H,L);
+  const sl=st.dir==='long'?lo-B:hi+B;
+  const risk=Math.abs(E-sl);
+  const tp=st.dir==='long'?E+2*risk:E-2*risk;
+  return {hi,lo,e:E,sl,tp,risk};
+}
+
+const checks={
+  0:()=>{const s=nyNow();if(st.replay)return $('c0r').checked?null:'Confirme que la bougie rejouée est dans la session US.';return s.open?null:'Le marché américain est fermé : pas de trade maintenant.'},
+  1:()=>!st.dir?'Choisis le sens de la tendance.':(!$('c1a').checked||!$('c1b').checked)?'Coche les deux conditions de tendance.':null,
+  2:()=>{const H=num($('obH').value),L=num($('obL').value);if(H==null||L==null||H===L)return "Entre le haut et le bas de l'order block.";return(!$('c2a').checked||!$('c2b').checked)?"Coche les deux conditions de l'order block.":null},
+  3:()=>{const p=plan();if(!p)return "Entre ton prix d'entrée.";
+    if(p.e<p.lo||p.e>p.hi)return "L'entrée doit être dans la zone de l'order block.";
+    if(p.risk<=0)return "Le stop doit être de l'autre côté de l'order block.";return null},
+  4:()=>(!$('c4a').checked||!$('c4b').checked)?'Coche les deux engagements.':null
+};
+
+function render(){
+  const s=nyNow();
+  $('sess').textContent=s.open?'Ouverte':'Fermée';
+  $('sess').className=s.open?'open':'closed';
+  $('clock').textContent=s.txt;
+  const c=counted();
+  $('tdots').innerHTML=Array.from({length:MAXT},(_,i)=>`<i class="${i<c.length?'tr':''}"></i>`).join('');
+  $('tcount').textContent=c.length+' sur '+MAXT;
+  const sl=c.filter(t=>t.res==='SL').length;
+  $('sdots').innerHTML=Array.from({length:MAXSL},(_,i)=>`<i class="${i<sl?'on':''}"></i>`).join('');
+  $('scount').textContent=sl+' sur '+MAXSL;
+  const r=c.reduce((a,t)=>a+(t.res==='TP'?2:t.res==='SL'?-1:0),0);
+  $('rday').textContent=(r>0?'+':'')+r+' R';
+  $('rday').className=r>0?'open':r<0?'closed':'';
+
+  const lk=locked(),ot=openTrade();
+  $('gate').innerHTML=lk==='sl'?'<div class="gate"><h2>Journée terminée</h2><p class="msg">Deux stop loss aujourd\'hui. Tu fermes la plateforme et tu reviens demain.</p></div>'
+    :lk==='max'?'<div class="gate okd"><h2>Quota atteint</h2><p class="msg">Deux trades pris aujourd\'hui. C\'est fini pour la journée.</p></div>'
+    :ot?'<div class="gate okd"><h2>Un trade est en cours</h2><p class="msg">Note son résultat avant d\'en préparer un autre.</p></div>':'';
+  $('gate').style.marginBottom=$('gate').innerHTML?'14px':'0';
+  const blocked=!!lk||!!ot;
+  document.querySelectorAll('.step').forEach(el=>{
+    const i=+el.dataset.s;
+    el.className='step '+(blocked?'lock':i<st.step?'done':i===st.step?'cur':'lock');
+  });
+  $('replayck').hidden=!st.replay;
+  $('replay').checked=st.replay;
+  $('dLong').className=st.dir==='long'?'sel':'';
+  $('dShort').className=st.dir==='short'?'sel':'';
+  $('c2atxt').textContent=st.dir==='short'?"C'est un order block baissier (dernière bougie haussière avant la chute), dans le sens de la tendance":"C'est un order block haussier (dernière bougie baissière avant la hausse), dans le sens de la tendance";
+  $('s0sum').textContent=st.step>0?(st.replay?'Replay':'Validée'):'';
+  $('s1sum').textContent=st.step>1?(st.dir==='long'?'Achat':'Vente'):'';
+  $('s2sum').textContent=st.step>2?fmt(Math.min(num($('obH').value),num($('obL').value)))+' – '+fmt(Math.max(num($('obH').value),num($('obL').value))):'';
+  $('s3sum').textContent=st.step>3?'RR 1:2':'';
+  for(let i=0;i<5;i++){const m=$('s'+i+'msg'),e=checks[i]();m.textContent=e||'Tout est bon, tu peux valider.';m.className='msg '+(e?'bad':'ok')}
+  $('v0').disabled=!!checks[0]();$('v1').disabled=!!checks[1]();$('v2').disabled=!!checks[2]();$('v3').disabled=!!checks[3]();
+  $('take').disabled=!!checks[4]()||st.step!==4||blocked;
+
+  const p=ot?ot:plan();
+  $('ptitle').textContent=ot?'Trade en cours':'Plan du trade';
+  $('lSL').textContent=fmt(p?.sl);$('lE').textContent=fmt(p?.e);$('lTP').textContent=fmt(p?.tp);
+  draw(p,ot?ot.dir:st.dir);
+
+  $('openCard').hidden=!ot;
+  if(ot)$('openTxt').textContent=(ot.dir==='long'?'Achat ':'Vente ')+ot.sym+' à '+fmt(ot.e)+(ot.replay?' (replay)':'')+'. Stop '+fmt(ot.sl)+', objectif '+fmt(ot.tp)+'.';
+  const lbl={TP:'Objectif +2R',SL:'Stop −1R',BE:'Sortie à 0',OPEN:'En cours'};
+  $('journal').innerHTML=day.trades.length?day.trades.map(t=>`<li><span>${t.time} · ${t.dir==='long'?'Achat':'Vente'} ${esc(t.sym)} à ${fmt(t.e)}${t.replay?' · replay':''}</span><span class="tag ${t.res}">${lbl[t.res]}</span></li>`).join(''):'<li><span class="msg">Aucun trade aujourd\'hui.</span></li>';
+  $('undo').disabled=!day.trades.length;
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function draw(p,dir){
+  const svg=$('chart'),W=400,H=260;
+  if(!p){svg.innerHTML=`<rect width="${W}" height="${H}" rx="12" fill="#0e1838"/><text x="200" y="135" text-anchor="middle" fill="#a9b3d6" font-size="15">Le schéma apparaît dès que l'OB et l'entrée sont remplis</text>`;return}
+  const vals=[p.sl,p.tp,p.e,p.hi??p.e,p.lo??p.e];
+  let mn=Math.min(...vals),mx=Math.max(...vals);const pad=(mx-mn)*.12||1;mn-=pad;mx+=pad;
+  const y=v=>H-((v-mn)/(mx-mn))*H;
+  const zone=(a,b,col,op)=>`<rect x="150" y="${Math.min(y(a),y(b))}" width="230" height="${Math.abs(y(a)-y(b))}" fill="${col}" opacity="${op}"/>`;
+  // simple candles leading into the OB
+  const up=dir!=='short';const cs=[];let v=up?p.lo-(p.hi-p.lo)*1.2:p.hi+(p.hi-p.lo)*1.2;
+  const steps=up?[ .9,1.6,1.1,2.2,-1.4,-0.8]:[-.9,-1.6,-1.1,-2.2,1.4,.8];
+  const u=(p.hi-p.lo)||Math.abs(p.e-p.sl)||1;
+  steps.forEach((s,i)=>{const o=v,c=v+s*u*.6;cs.push({o,c,x:20+i*20});v=c});
+  const cand=cs.map(k=>{const t=Math.min(y(k.o),y(k.c)),h=Math.max(3,Math.abs(y(k.o)-y(k.c)));const g=k.c>k.o;return `<line x1="${k.x+5}" x2="${k.x+5}" y1="${t-6}" y2="${t+h+6}" stroke="#a9b3d6"/><rect x="${k.x}" y="${t}" width="10" height="${h}" fill="${g?'#4fc1c6':'#e8452c'}"/>`}).join('');
+  svg.innerHTML=`<rect width="${W}" height="${H}" rx="12" fill="#0e1838"/>`+
+   (p.hi!=null?`<rect x="10" y="${y(p.hi)}" width="380" height="${Math.max(2,y(p.lo)-y(p.hi))}" fill="#3b4fd8" opacity=".35"/><text x="16" y="${y(p.hi)-6}" fill="#c9d0ff" font-size="13">Order block</text>`:'')+
+   zone(p.e,p.tp,'#4fc1c6',.35)+zone(p.e,p.sl,'#e8452c',.4)+
+   `<line x1="150" x2="380" y1="${y(p.e)}" y2="${y(p.e)}" stroke="#f7e463" stroke-width="2"/>`+
+   `<text x="374" y="${(y(p.e)+y(p.tp))/2+5}" text-anchor="end" fill="#eef1fb" font-size="14" font-weight="700">Objectif 2R</text>`+
+   `<text x="374" y="${(y(p.e)+y(p.sl))/2+5}" text-anchor="end" fill="#eef1fb" font-size="14" font-weight="700">Stop 1R</text>`+cand;
+}
+
+async function save(){
+  try{localStorage.setItem(LS,JSON.stringify(day))}catch(e){}
+  if(db&&uid){try{await db.doc('data/users/'+uid+'/days/'+day.date).set(day)}catch(e){}}
+}
+function next(i){const e=checks[i]();if(e)return;st.step=i+1;render()}
+function resetSteps(){
+  st.step=0;st.dir=null;
+  ['c0r','c1a','c1b','c2a','c2b','c4a','c4b'].forEach(i=>$(i).checked=false);
+  ['obH','obL','entry'].forEach(i=>$(i).value='');
+  render();
+}
+
+['v0','v1','v2','v3'].forEach((b,i)=>$(b).addEventListener('click',()=>next(i)));
+$('dLong').addEventListener('click',()=>{st.dir='long';render()});
+$('dShort').addEventListener('click',()=>{st.dir='short';render()});
+$('replay').addEventListener('change',e=>{st.replay=e.target.checked;st.step=0;render()});
+document.addEventListener('input',()=>render());
+$('obH').addEventListener('change',()=>{if(!$('entry').value){const p=num($('obH').value),q=num($('obL').value);if(p!=null&&q!=null)$('entry').value=st.dir==='short'?Math.min(p,q):Math.max(p,q);render()}});
+$('obL').addEventListener('change',()=>$('obH').dispatchEvent(new Event('change')));
+$('take').addEventListener('click',()=>{
+  if(checks[4]()||locked()||openTrade())return;
+  const p=plan();if(!p)return;
+  const d=new Date();
+  day.trades.push({...p,dir:st.dir,sym:$('sym').value.trim()||'Actif',replay:st.replay,res:'OPEN',time:String(d.getHours()).padStart(2,'0')+'h'+String(d.getMinutes()).padStart(2,'0')});
+  save();resetSteps();
+});
+const close=r=>{const t=openTrade();if(!t)return;t.res=r;save();render()};
+$('rTP').addEventListener('click',()=>close('TP'));
+$('rSL').addEventListener('click',()=>close('SL'));
+$('rBE').addEventListener('click',()=>close('BE'));
+$('undo').addEventListener('click',()=>{const t=day.trades.at(-1);if(!t)return;if(t.res==='OPEN')day.trades.pop();else t.res='OPEN';save();render()});
+$('reset').addEventListener('click',resetSteps);
+
+// keep the checklist through a page reload
+const ids=['sym','obH','obL','entry','buf','c0r','c1a','c1b','c2a','c2b','c4a','c4b'];
+const snap=()=>({st,f:Object.fromEntries(ids.map(i=>[i,$(i).type==='checkbox'?$(i).checked:$(i).value]))});
+function boot(d){
+  if(d&&d.st){st=d.st;ids.forEach(i=>{if(d.f&&i in d.f){$(i).type==='checkbox'?$(i).checked=d.f[i]:$(i).value=d.f[i]}})}
+  render();
+}
+try{const s=localStorage.getItem(LS);if(s)day=JSON.parse(s)}catch(e){}
+window.claude?.hot?.snapshot?.(snap);
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+setInterval(render,30000);
+
+(async()=>{
+  try{
+    db=await window.claude?.use?.('db');const user=await window.claude?.use?.('user');
+    if(!db||!user){$('store').textContent='Journal gardé dans ce navigateur uniquement.';db=null;return}
+    uid=await user.id();
+    const snapD=await db.doc('data/users/'+uid+'/days/'+day.date).get();
+    if(snapD.exists){const r=snapD.data();if(r.trades&&r.trades.length>=day.trades.length)day={date:r.date,trades:r.trades.map(t=>({...t}))}}
+    else if(day.trades.length)save();
+    $('store').textContent='Journal synchronisé avec ton compte : il te suit sur tous tes appareils.';
+    render();
+  }catch(e){$('store').textContent='Journal gardé dans ce navigateur uniquement.'}
+})();
+}
+</script>
+</body>
+</html>
